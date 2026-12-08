@@ -6,13 +6,13 @@ import type {
   FragmentSpreadNode,
 } from "graphql";
 import { visit } from "graphql";
-import { wrap } from "optimism";
 
 import { cacheSizes } from "@apollo/client/utilities";
 import type { FragmentMap } from "@apollo/client/utilities/internal";
 import {
   bindCacheKey,
   getFragmentDefinitions,
+  wrap,
 } from "@apollo/client/utilities/internal";
 
 import { defaultCacheSizes } from "../../utilities/caching/sizes.js";
@@ -76,6 +76,9 @@ class FragmentRegistry implements FragmentRegistryAPI {
       // This is not a memory leak, as lifetime is bound to the `FragmentRegistry` instance,
       // and max size is configurable.
       makeCacheKey: (arg) => arg,
+      // `register` calls `invalidate` (this `dirty` function), which must
+      // invalidate the `transform` entries that looked the fragment up.
+      dirtyable: true,
       max:
         cacheSizes["fragmentRegistry.lookup"] ||
         defaultCacheSizes["fragmentRegistry.lookup"],

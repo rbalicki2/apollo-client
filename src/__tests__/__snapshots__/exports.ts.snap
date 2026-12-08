@@ -458,6 +458,7 @@ Array [
   "createRejectedPromise",
   "dealias",
   "decoratePromise",
+  "dep",
   "equalByQuery",
   "extensionsSymbol",
   "filterMap",
@@ -512,6 +513,7 @@ Array [
   "toQueryResult",
   "unwrapScalarType",
   "variablesUnknownSymbol",
+  "wrap",
 ]
 `;
 

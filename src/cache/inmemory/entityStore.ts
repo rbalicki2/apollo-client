@@ -1,8 +1,6 @@
 import { equal } from "@wry/equality";
 import { Trie } from "@wry/trie";
 import type { DocumentNode, FieldNode, SelectionSetNode } from "graphql";
-import type { OptimisticDependencyFunction } from "optimism";
-import { dep } from "optimism";
 
 import type {
   Reference,
@@ -11,8 +9,10 @@ import type {
 } from "@apollo/client/utilities";
 import { isReference } from "@apollo/client/utilities";
 import { __DEV__ } from "@apollo/client/utilities/environment";
+import type { DependencyFunction } from "@apollo/client/utilities/internal";
 import {
   DeepMerger,
+  dep,
   isNonNullObject,
   isPlainObject,
   makeReference,
@@ -742,7 +742,7 @@ export type FieldValueGetter = EntityStore["getFieldValue"];
 // to another CacheGroup, allowing resultCaching dependencies to be tracked
 // separately for optimistic and non-optimistic entity data.
 class CacheGroup {
-  private d: OptimisticDependencyFunction<string> | null = null;
+  private d: DependencyFunction<string> | null = null;
 
   // Used by the EntityStore#makeCacheKey method to compute cache keys
   // specific to this CacheGroup.
@@ -756,7 +756,11 @@ class CacheGroup {
   }
 
   public resetCaching() {
-    this.d = this.caching ? dep<string>() : null;
+    this.d =
+      this.caching ?
+        // dirty(dataId, "__exists") forgets the entries that read it.
+        dep<string>({ forgettable: (key) => key.startsWith("__exists#") })
+      : null;
     this.keyMaker = new Trie();
   }
 
@@ -786,9 +790,8 @@ class CacheGroup {
         // by dataId has either disappeared from the cache or was newly added,
         // so the result caching system would do well to "forget everything it
         // knows" about that object. To achieve that kind of invalidation, we
-        // not only dirty the associated result cache entry, but also remove it
-        // completely from the dependency graph. For the optimism implementation
-        // details, see https://github.com/benjamn/optimism/pull/195.
+        // not only dirty the associated result cache entries, but also remove
+        // them from their caches.
         storeFieldName === "__exists" ? "forget" : "setDirty"
       );
     }
