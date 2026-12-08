@@ -94,6 +94,8 @@ export {
   variablesUnknownSymbol,
 } from "./constants.js";
 export { bindCacheKey } from "./bindCacheKey.js";
+export { dep, wrap } from "./dependencyGraph.js";
+export type { DependencyFunction, WrappedFunction } from "./dependencyGraph.js";
 
 export {
   getApolloCacheMemoryInternals,

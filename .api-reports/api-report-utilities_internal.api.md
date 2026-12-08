@@ -10,6 +10,7 @@ import type { ApolloClient } from '@apollo/client';
 import type { ASTNode } from 'graphql';
 import type { Cache as Cache_2 } from '@apollo/client/cache';
 import type { DataValue } from '@apollo/client';
+import type { DerivedNode } from '@isograph/pico';
 import type { DirectiveNode } from 'graphql';
 import type { DocumentNode } from 'graphql';
 import { ErrorLike } from '@apollo/client';
@@ -32,9 +33,11 @@ import type { OperationTypeNode } from 'graphql';
 import type { OperationVariables } from '@apollo/client';
 import type { OperatorFunction } from 'rxjs';
 import type { Reference } from '@apollo/client/utilities';
+import type { Retain } from '@isograph/pico';
 import type { ScalarType } from '@apollo/client/cache';
 import type { SelectionNode } from 'graphql';
 import type { SelectionSetNode } from 'graphql';
+import type { SourceNode } from '@isograph/pico';
 import { StrongCache } from '@wry/caches';
 import type { Subscription } from 'rxjs';
 import type { Trie } from '@wry/trie';
@@ -102,6 +105,22 @@ export function coerceScalarFieldsToParsed(result: Record<string, any>, query: D
 export function combineLatestBatched<T>(observables: Array<Observable<T> & {
     dirty?: boolean;
 }>): Observable<T[]>;
+
+// @public (undocumented)
+interface CommonCache<K, V> {
+    // (undocumented)
+    clean(): void;
+    // (undocumented)
+    delete(key: K): boolean;
+    // (undocumented)
+    get(key: K): V | undefined;
+    // (undocumented)
+    has(key: K): boolean;
+    // (undocumented)
+    set(key: K, value: V): V;
+    // (undocumented)
+    readonly size: number;
+}
 
 // Warning: (ae-forgotten-export) The symbol "TupleToIntersection" needs to be exported by the entry point index.d.ts
 //
@@ -179,6 +198,22 @@ type DeepOmitArray<T extends any[], K> = {
 // @public (undocumented)
 type DeepOmitPrimitive = Primitive | Function;
 
+// Warning: (ae-forgotten-export) The symbol "DepOptions" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function dep<TKey>(input?: DepOptions<TKey>): DependencyFunction<TKey>;
+
+// @public (undocumented)
+export type DependencyFunction<TKey> = {
+    (key: TKey): void;
+    dirty: (key: TKey, entryMethodName?: "setDirty" | "forget") => void;
+};
+
+// @public (undocumented)
+type DepOptions<TKey> = {
+    forgettable?: (key: TKey) => boolean;
+};
+
 // @public (undocumented)
 type Directives = {
     [directiveName: string]: {
@@ -218,6 +253,29 @@ export namespace DocumentationTypes {
     export interface VariableOptions<TVariables extends OperationVariables> {
         variables?: TVariables;
     }
+}
+
+// @public (undocumented)
+interface Entry<TArgs extends any[], TResult> {
+    args: TArgs | undefined;
+    // (undocumented)
+    disposed: boolean;
+    forget: (() => void) | undefined;
+    // (undocumented)
+    invalidation: SourceNode<number> | undefined;
+    // Warning: (ae-forgotten-export) The symbol "LastRun" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    lastRun: LastRun;
+    // Warning: (ae-forgotten-export) The symbol "Thrown" needs to be exported by the entry point index.d.ts
+    // Warning: (ae-forgotten-export) The symbol "STALE" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    node: DerivedNode<TResult | Thrown | typeof STALE>;
+    previousArgs: TArgs | undefined;
+    readerSets: Array<Set<Entry<any, any>>>;
+    // (undocumented)
+    retain: Retain<unknown> | undefined;
 }
 
 // @public (undocumented)
@@ -428,6 +486,13 @@ export function isStreamField(field: FieldNode, variables: OperationVariables | 
 export function isTypenameField(field: FieldNode): boolean;
 
 // @public
+const enum LastRun {
+    Call = 0,
+    PreviousArguments = 1,
+    Stale = 2
+}
+
+// @public
 export type LazyType<T> = T & {
     [K in "" as never]: LazyType<never>;
 };
@@ -550,6 +615,9 @@ export type SignatureStyle = TypeOverrides extends ({
     defaultOptions: {};
 } ? "modern" : "classic";
 
+// @public
+const STALE: {};
+
 // @internal @deprecated (undocumented)
 export function storeKeyNameFromField(field: FieldNode, variables?: Object): string;
 
@@ -585,6 +653,13 @@ export type StreamInfoTrie = Trie<{
 // @internal @deprecated (undocumented)
 export function stringifyForDisplay(value: any, space?: number): string;
 
+// @public
+class Thrown {
+    constructor(error: unknown);
+    // (undocumented)
+    readonly error: unknown;
+}
+
 // @internal @deprecated (undocumented)
 export function toDiffWithDataState<TData>(diff: Cache_2.DiffResult<TData> | Cache_2.InternalDiffResultWithDataState<TData>): Cache_2.InternalDiffResultWithDataState<TData>;
 
@@ -615,8 +690,51 @@ export type VariablesOption<TVariables extends OperationVariables> = {} extends 
 // @internal @deprecated
 export const variablesUnknownSymbol: unique symbol;
 
+// Warning: (ae-forgotten-export) The symbol "WrapOptions" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function wrap<TArgs extends any[], TResult, TKeyArgs extends any[] = TArgs, TCacheKey = any>(originalFunction: (...args: TArgs) => TResult, input: WrapOptions<TArgs, TKeyArgs, TCacheKey>): WrappedFunction<TArgs, TResult, TKeyArgs, TCacheKey>;
+
+// @public (undocumented)
+type WrapOptions<TArgs extends any[], TKeyArgs extends any[] = TArgs, TCacheKey = any> = {
+    max?: number;
+    keyArgs?: (...args: TArgs) => TKeyArgs;
+    makeCacheKey: (...args: TKeyArgs) => TCacheKey | undefined;
+    cache?: new (max: number, dispose: (entry: Entry<TArgs, any>) => void) => CommonCache<TCacheKey, Entry<TArgs, any>>;
+    dirtyable?: boolean;
+    argumentsEquivalent?: (previous: TArgs, next: TArgs) => boolean;
+};
+
+// @public (undocumented)
+export interface WrappedFunction<TArgs extends any[], TResult, TKeyArgs extends any[] = TArgs, TCacheKey = any> {
+    // (undocumented)
+    (...args: TArgs): TResult;
+    // (undocumented)
+    dirty: (...args: TKeyArgs) => void;
+    // (undocumented)
+    dirtyKey: (key: TCacheKey | undefined) => void;
+    // (undocumented)
+    forget: (...args: TKeyArgs) => boolean;
+    // (undocumented)
+    forgetKey: (key: TCacheKey | undefined) => boolean;
+    // (undocumented)
+    makeCacheKey: (...args: TKeyArgs) => TCacheKey | undefined;
+    // (undocumented)
+    readonly options: {
+        max: number;
+        keyArgs?: (...args: TArgs) => TKeyArgs;
+        makeCacheKey: (...args: TKeyArgs) => TCacheKey | undefined;
+    };
+    // (undocumented)
+    peek: (...args: TKeyArgs) => TResult | undefined;
+    // (undocumented)
+    readonly size: number;
+}
+
 // Warnings were encountered during analysis:
 //
+// src/utilities/internal/dependencyGraph.ts:163:3 - (ae-forgotten-export) The symbol "Entry" needs to be exported by the entry point index.d.ts
+// src/utilities/internal/dependencyGraph.ts:163:3 - (ae-forgotten-export) The symbol "CommonCache" needs to be exported by the entry point index.d.ts
 // src/utilities/internal/getStoreKeyName.ts:89:1 - (ae-forgotten-export) The symbol "storeKeyNameStringify" needs to be exported by the entry point index.d.ts
 // src/utilities/internal/types/ExtensionsWithStreamDetails.ts:11:5 - (ae-incompatible-release-tags) The symbol "deref" is marked as @public, but its signature references "StreamInfoTrie" which is marked as @internal
 

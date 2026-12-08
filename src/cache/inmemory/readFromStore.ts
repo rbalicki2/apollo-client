@@ -7,8 +7,6 @@ import type {
   SelectionSetNode,
 } from "graphql";
 import { Kind } from "graphql";
-import type { OptimisticWrapperFunction } from "optimism";
-import { wrap } from "optimism";
 
 import type { Reference, StoreObject } from "@apollo/client/utilities";
 import {
@@ -22,6 +20,7 @@ import type {
   FragmentMap,
   FragmentMapFunction,
   StreamInfoTrie,
+  WrappedFunction,
 } from "@apollo/client/utilities/internal";
 import {
   compact,
@@ -42,6 +41,7 @@ import {
   mergeDeepArray,
   resultKeyNameFromField,
   shouldInclude,
+  wrap,
 } from "@apollo/client/utilities/internal";
 import {
   invariant,
@@ -141,6 +141,20 @@ interface StoreReaderConfig {
   fragments?: InMemoryCacheConfig["fragments"];
 }
 
+// Two contexts for the same cache key (which already covers the store's
+// CacheGroup and the variables) give the same read results when they read the
+// same store layer for the same query and incremental delivery state. The
+// fragment map and lookup function are derived from the query.
+function readContextsEquivalent(previous: ReadContext, next: ReadContext) {
+  return (
+    previous.store === next.store &&
+    previous.query === next.query &&
+    previous.streamInfo === next.streamInfo &&
+    previous.isDeferPending === next.isDeferPending &&
+    previous.extensions === next.extensions
+  );
+}
+
 // Arguments type after keyArgs translation.
 type ExecSelectionSetKeyArgs = [
   SelectionSetNode,
@@ -156,24 +170,24 @@ function execSelectionSetKeyArgs(
 
 export class StoreReader {
   // cached version of executeSelectionSet
-  private executeSelectionSet: OptimisticWrapperFunction<
+  private executeSelectionSet: WrappedFunction<
     [ExecSelectionSetOptions], // Actual arguments tuple type.
     ExecResult, // Actual return type.
     ExecSelectionSetKeyArgs
   >;
 
   // cached version of executeSubSelectedArray
-  private executeSubSelectedArray: OptimisticWrapperFunction<
+  private executeSubSelectedArray: WrappedFunction<
     [ExecSubSelectedArrayOptions],
     ExecResult<any>,
     [ExecSubSelectedArrayOptions]
   >;
 
-  private prunePartialStreamArray: OptimisticWrapperFunction<
+  private prunePartialStreamArray: WrappedFunction<
     [PruneArrayOptions],
     PruneResult
   >;
-  private prunePartialBoundaries: OptimisticWrapperFunction<
+  private prunePartialBoundaries: WrappedFunction<
     [PruneSelectionSetOptions],
     PruneResult
   >;
@@ -196,16 +210,6 @@ export class StoreReader {
     // (triggered from `InMemoryCache.gc` with `resetResultCache: true`)
     this.executeSelectionSet = wrap(
       (options) => {
-        const peekArgs = execSelectionSetKeyArgs(options);
-
-        const other = this.executeSelectionSet.peek(...peekArgs);
-
-        if (other) {
-          // If we previously read this result with canonization enabled, we can
-          // return that canonized result as-is.
-          return other;
-        }
-
         maybeDependOnExistenceOfEntity(
           options.context.store,
           options.enclosingRef.__ref
@@ -220,6 +224,9 @@ export class StoreReader {
           cacheSizes["inMemoryCache.executeSelectionSet"] ||
           defaultCacheSizes["inMemoryCache.executeSelectionSet"],
         keyArgs: execSelectionSetKeyArgs,
+        argumentsEquivalent: ([previous], [next]) =>
+          previous.enclosingRef.__ref === next.enclosingRef.__ref &&
+          readContextsEquivalent(previous.context, next.context),
         // Note that the parameters of makeCacheKey are determined by the
         // array returned by keyArgs.
         makeCacheKey(selectionSet, parent, context) {
@@ -246,6 +253,9 @@ export class StoreReader {
         max:
           cacheSizes["inMemoryCache.executeSubSelectedArray"] ||
           defaultCacheSizes["inMemoryCache.executeSubSelectedArray"],
+        argumentsEquivalent: ([previous], [next]) =>
+          previous.enclosingRef.__ref === next.enclosingRef.__ref &&
+          readContextsEquivalent(previous.context, next.context),
         makeCacheKey({ field, array, context }) {
           if (supportsResultCaching(context.store)) {
             return context.store.makeCacheKey(field, array, context.varString);

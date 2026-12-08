@@ -5,8 +5,6 @@ import type {
   InlineFragmentNode,
   OperationTypeNode,
 } from "graphql";
-import type { OptimisticWrapperFunction } from "optimism";
-import { wrap } from "optimism";
 
 import type { OperationVariables, TypedDocumentNode } from "@apollo/client";
 import type {
@@ -26,6 +24,7 @@ import { __DEV__ } from "@apollo/client/utilities/environment";
 import type {
   handleIncrementalSymbol,
   IsLooselyEqual,
+  WrappedFunction,
 } from "@apollo/client/utilities/internal";
 import {
   getInMemoryCacheMemoryInternals,
@@ -33,6 +32,7 @@ import {
   isPlainObject,
   matchScalarList,
   unwrapScalarType,
+  wrap,
 } from "@apollo/client/utilities/internal";
 import { invariant } from "@apollo/client/utilities/invariant";
 
@@ -94,6 +94,19 @@ export declare namespace InMemoryCache {
     : {});
 }
 
+type MaybeBroadcastWatch = ((
+  c: Cache.WatchOptions<any, any>,
+  options?: BroadcastOptions
+) => void) &
+  Pick<
+    WrappedFunction<
+      [Cache.WatchOptions<any, any>],
+      Cache.DiffResult<any>,
+      [Cache.WatchOptions<any, any>]
+    >,
+    "size" | "options" | "dirty" | "dirtyKey" | "forget" | "forgetKey"
+  >;
+
 export class InMemoryCache extends ApolloCache {
   private data!: EntityStore;
   private optimisticData!: EntityStore;
@@ -105,11 +118,7 @@ export class InMemoryCache extends ApolloCache {
   private storeWriter!: StoreWriter;
   private addTypenameTransform = new DocumentTransform(addTypenameToDocument);
 
-  private maybeBroadcastWatch!: OptimisticWrapperFunction<
-    [Cache.WatchOptions<any, any>, BroadcastOptions?],
-    any,
-    [Cache.WatchOptions<any, any>]
-  >;
+  private maybeBroadcastWatch!: MaybeBroadcastWatch;
 
   // Override the default value, since InMemoryCache result objects are frozen
   // in development and expected to remain logically immutable in production.
@@ -175,11 +184,17 @@ export class InMemoryCache extends ApolloCache {
     );
 
     const watchKeys = new WeakMap<Cache.WatchOptions, WatchKey>();
-    this.maybeBroadcastWatch = wrap(
-      (c: Cache.WatchOptions, options?: BroadcastOptions) => {
-        return this.broadcastWatch(c, options);
+    // Each watch's diff is a cached entry in the dependency graph. An entry
+    // keeps its diff object until data it read changes, so a broadcast
+    // compares the diff it reads with the one it last broadcast and skips
+    // the watch when they are the same object.
+    const watchDiff = wrap(
+      (c: Cache.WatchOptions) => {
+        return this.diff<any>(c);
       },
       {
+        // `dirty(watch)` must make the next broadcast recompute the diff.
+        dirtyable: true,
         max:
           cacheSizes["inMemoryCache.maybeBroadcastWatch"] ||
           defaultCacheSizes["inMemoryCache.maybeBroadcastWatch"],
@@ -235,6 +250,48 @@ export class InMemoryCache extends ApolloCache {
         },
       }
     );
+
+    // The outcome of broadcasting each diff object: undefined when
+    // broadcastWatch returned, or the error it threw, which is rethrown until
+    // the diff changes.
+    const broadcastOutcomes = new WeakMap<
+      Cache.DiffResult<any>,
+      { error: unknown } | undefined
+    >();
+    const maybeBroadcastWatch = (
+      c: Cache.WatchOptions,
+      options?: BroadcastOptions
+    ) => {
+      // watchDiff caches a diff only when its makeCacheKey returns a key,
+      // which it does exactly when the store supports result caching.
+      const store = c.optimistic ? this.optimisticData : this.data;
+      if (!supportsResultCaching(store)) {
+        return this.broadcastWatch(c, this.diff<any>(c), options);
+      }
+      const diff = watchDiff(c);
+      if (broadcastOutcomes.has(diff)) {
+        const outcome = broadcastOutcomes.get(diff);
+        if (outcome) throw outcome.error;
+        return;
+      }
+      broadcastOutcomes.set(diff, undefined);
+      try {
+        this.broadcastWatch(c, diff, options);
+      } catch (error) {
+        broadcastOutcomes.set(diff, { error });
+        throw error;
+      }
+    };
+    Object.defineProperty(maybeBroadcastWatch, "size", {
+      get: () => watchDiff.size,
+    });
+    this.maybeBroadcastWatch = Object.assign(maybeBroadcastWatch, {
+      options: watchDiff.options,
+      dirty: watchDiff.dirty,
+      dirtyKey: watchDiff.dirtyKey,
+      forget: watchDiff.forget,
+      forgetKey: watchDiff.forgetKey,
+    }) as MaybeBroadcastWatch;
 
     // Since we have thrown away all the cached functions that depend on the
     // CacheGroup dependencies maintained by EntityStore, we should also reset
@@ -886,22 +943,16 @@ export class InMemoryCache extends ApolloCache {
     return fragments ? fragments.transform(document) : document;
   }
 
-  // This method is wrapped by maybeBroadcastWatch, which is called by
-  // broadcastWatches, so that we compute and broadcast results only when
-  // the data that would be broadcast might have changed. It would be
-  // simpler to check for changes after recomputing a result but before
-  // broadcasting it, but this wrapping approach allows us to skip both
-  // the recomputation and the broadcast, in most cases.
-  private broadcastWatch(c: Cache.WatchOptions, options?: BroadcastOptions) {
+  // maybeBroadcastWatch, which is called by broadcastWatches, calls this
+  // method only with a diff that was recomputed since the last broadcast, so
+  // we compute and broadcast results only when the data that would be
+  // broadcast might have changed.
+  private broadcastWatch(
+    c: Cache.WatchOptions,
+    diff: Cache.DiffResult<any>,
+    options?: BroadcastOptions
+  ) {
     const { lastDiff } = c;
-
-    // Both WatchOptions and DiffOptions extend ReadOptions, and DiffOptions
-    // currently requires no additional properties, so we can use c (a
-    // WatchOptions object) as DiffOptions, without having to allocate a new
-    // object, and without having to enumerate the relevant properties (query,
-    // variables, etc.) explicitly. There will be some additional properties
-    // (lastDiff, callback, etc.), but cache.diff ignores them.
-    const diff = this.diff<any>(c);
 
     if (options) {
       if (c.optimistic && typeof options.optimistic === "string") {

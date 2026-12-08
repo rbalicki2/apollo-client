@@ -7,7 +7,6 @@ import type {
   InlineFragmentNode,
   OperationTypeNode,
 } from "graphql";
-import { wrap } from "optimism";
 import {
   distinctUntilChanged,
   map,
@@ -46,6 +45,7 @@ import {
   getFragmentDefinition,
   getFragmentQueryDocument,
   mapObservableFragmentMemoized,
+  wrap,
 } from "@apollo/client/utilities/internal";
 import { invariant } from "@apollo/client/utilities/invariant";
 

@@ -26,7 +26,7 @@ function schedule(cache: CleanableCache) {
  *
  * @privateRemarks
  * Should be used throughout the rest of the codebase instead of WeakCache,
- * with the notable exception of usage in `wrap` from `optimism` - that one
+ * with the notable exception of usage in `wrap` from `./dependencyGraph.js` - that one
  * already handles cleanup and should remain a `WeakCache`.
  */
 export const AutoCleanedWeakCache = function (
@@ -61,7 +61,7 @@ export type AutoCleanedWeakCache<K extends object, V> = WeakCache<K, V>;
  *
  * @privateRemarks
  * Should be used throughout the rest of the codebase instead of StrongCache,
- * with the notable exception of usage in `wrap` from `optimism` - that one
+ * with the notable exception of usage in `wrap` from `./dependencyGraph.js` - that one
  * already handles cleanup and should remain a `StrongCache`.
  */
 export const AutoCleanedStrongCache = function (

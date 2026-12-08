@@ -1,6 +1,6 @@
+import { Slot } from "@wry/context";
 import type { FragmentSpreadNode } from "graphql";
 import { Kind } from "graphql";
-import { Slot } from "optimism";
 
 import { __DEV__ } from "@apollo/client/utilities/environment";
 import { invariant } from "@apollo/client/utilities/invariant";

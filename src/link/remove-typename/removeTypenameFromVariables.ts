@@ -1,13 +1,16 @@
 import { WeakCache } from "@wry/caches";
 import type { DocumentNode, TypeNode } from "graphql";
 import { Kind, visit } from "graphql";
-import { wrap } from "optimism";
 
 import type { OperationVariables } from "@apollo/client";
 import { ApolloLink } from "@apollo/client/link";
 import { cacheSizes, stripTypename } from "@apollo/client/utilities";
 import { __DEV__ } from "@apollo/client/utilities/environment";
-import { bindCacheKey, isPlainObject } from "@apollo/client/utilities/internal";
+import {
+  bindCacheKey,
+  isPlainObject,
+  wrap,
+} from "@apollo/client/utilities/internal";
 
 import { defaultCacheSizes } from "../../utilities/caching/sizes.js";
 

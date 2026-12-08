@@ -1,7 +1,7 @@
-import { defaultMakeCacheKey } from "optimism";
+import { defaultMakeCacheKey } from "./dependencyGraph.js";
 
 /**
- * A variant of `optimism`'s `defaultMakeCacheKey` function that allows us to
+ * A variant of `defaultMakeCacheKey` function that allows us to
  * pre-bind some arguments to be part of the cache key Trie path.
  *
  * This should always be used in place of `defaultMakeCacheKey` to bind

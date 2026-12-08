@@ -1,6 +1,6 @@
-import { dep } from "optimism";
-
 import type { Incremental } from "@apollo/client/incremental";
+
+import { dep } from "./dependencyGraph.js";
 
 export class StreamArrayState {
   truncate = false;

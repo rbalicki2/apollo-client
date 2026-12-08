@@ -1,9 +1,8 @@
 import { WeakCache } from "@wry/caches";
 import { Trie } from "@wry/trie";
 import type { DocumentNode } from "graphql";
-import { wrap } from "optimism";
 
-import { checkDocument } from "@apollo/client/utilities/internal";
+import { checkDocument, wrap } from "@apollo/client/utilities/internal";
 import { invariant } from "@apollo/client/utilities/invariant";
 
 import { cacheSizes } from "../caching/sizes.js";

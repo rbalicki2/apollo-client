@@ -1,7 +1,8 @@
-import type { OptimisticDependencyFunction } from "optimism";
-import { dep, Slot } from "optimism";
+import { Slot } from "@wry/context";
 
 import type { ApolloCache } from "@apollo/client";
+import type { DependencyFunction } from "@apollo/client/utilities/internal";
+import { dep } from "@apollo/client/utilities/internal";
 
 import type { InMemoryCache } from "./inMemoryCache.js";
 
@@ -22,7 +23,7 @@ const cacheInfoMap = new WeakMap<
   ApolloCache,
   {
     vars: Set<ReactiveVar<any>>;
-    dep: OptimisticDependencyFunction<ReactiveVar<any>>;
+    dep: DependencyFunction<ReactiveVar<any>>;
   }
 >();
 

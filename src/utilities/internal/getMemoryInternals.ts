@@ -1,5 +1,3 @@
-import type { OptimisticWrapperFunction } from "optimism";
-
 import type {
   ApolloCache,
   ApolloLink,
@@ -11,6 +9,8 @@ import { __DEV__ } from "@apollo/client/utilities/environment";
 
 import type { CacheSizes } from "../caching/sizes.js";
 import { cacheSizes, defaultCacheSizes } from "../caching/sizes.js";
+
+import type { WrappedFunction } from "./dependencyGraph.js";
 
 const globalCaches: {
   print?: () => number;
@@ -207,7 +207,7 @@ function _getInMemoryCacheMemoryInternals(this: InMemoryCache) {
   };
 }
 
-function isWrapper(f?: Function): f is OptimisticWrapperFunction<any, any> {
+function isWrapper(f?: Function): f is WrappedFunction<any, any> {
   return !!f && "dirtyKey" in f;
 }
 
