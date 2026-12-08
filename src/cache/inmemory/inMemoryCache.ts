@@ -174,6 +174,7 @@ export class InMemoryCache extends ApolloCache {
       fragments
     );
 
+    const watchKeys = new WeakMap<Cache.WatchOptions, WatchKey>();
     this.maybeBroadcastWatch = wrap(
       (c: Cache.WatchOptions, options?: BroadcastOptions) => {
         return this.broadcastWatch(c, options);
@@ -187,19 +188,49 @@ export class InMemoryCache extends ApolloCache {
           // currently using a data store that can track cache dependencies.
           const store = c.optimistic ? this.optimisticData : this.data;
           if (supportsResultCaching(store)) {
-            const { optimistic, id } = c;
-            const variables = this.serializeVariables(c.query, c.variables);
-            return store.makeCacheKey(
-              c.query,
+            const { query, callback, optimistic, id } = c;
+            const variables = this.serializeVariables(query, c.variables);
+
+            // store.makeCacheKey returns the same key for the same store group
+            // and the same inputs, until resetResultCache replaces both the
+            // keyMaker and watchKeys.
+            const last = watchKeys.get(c);
+            if (
+              last &&
+              last.group === store.group &&
+              last.query === query &&
+              last.callback === callback &&
+              last.optimistic === optimistic &&
+              last.id === id &&
+              equal(variables, last.variables)
+            ) {
+              return last.key;
+            }
+
+            const json = canonicalStringify({ optimistic, id, variables });
+            const key = store.makeCacheKey(
+              query,
               // Different watches can have the same query, optimistic
               // status, rootId, and variables, but if their callbacks are
               // different, the (identical) result needs to be delivered to
               // each distinct callback. The easiest way to achieve that
               // separation is to include c.callback in the cache key for
               // maybeBroadcastWatch calls. See issue #5733.
-              c.callback,
-              canonicalStringify({ optimistic, id, variables })
+              callback,
+              json
             );
+            watchKeys.set(c, {
+              group: store.group,
+              query,
+              callback,
+              optimistic,
+              id,
+              // A copy parsed from the key's JSON shares no objects with
+              // c.variables, so variables mutated in place compare unequal.
+              variables: JSON.parse(json).variables,
+              key,
+            });
+            return key;
           }
         },
       }
@@ -904,4 +935,14 @@ export class InMemoryCache extends ApolloCache {
 
 if (__DEV__) {
   InMemoryCache.prototype.getMemoryInternals = getInMemoryCacheMemoryInternals;
+}
+
+interface WatchKey {
+  group: EntityStore["group"];
+  query: DocumentNode;
+  callback: Cache.WatchCallback<any>;
+  optimistic: boolean | undefined;
+  id: string | undefined;
+  variables: unknown;
+  key: object;
 }
